@@ -41,6 +41,8 @@ object Relay {
     private val pending = mutableListOf<(DatabaseReference) -> Unit>()
 
     @Volatile var service: KakaoListenerService? = null
+    /** 마지막으로 카카오톡 알림을 본 시각 (웹에서 진단용으로 보여 준다) */
+    @Volatile var lastKakaoAt = 0L
     var statusText = "시작 전"
         private set
     val logs = ArrayDeque<String>()
@@ -49,7 +51,10 @@ object Relay {
     private val heartbeat = object : Runnable {
         override fun run() {
             root?.child("device")?.updateChildren(
-                mapOf("online" to true, "lastSeen" to ServerValue.TIMESTAMP, "listener" to (service != null))
+                mapOf(
+                    "online" to true, "lastSeen" to ServerValue.TIMESTAMP,
+                    "listener" to (service != null), "lastKakao" to lastKakaoAt,
+                )
             )
             handler.postDelayed(this, 60_000)
         }
@@ -69,10 +74,13 @@ object Relay {
     fun log(msg: String) {
         Log.i(TAG, msg)
         val line = SimpleDateFormat("HH:mm:ss", Locale.KOREA).format(Date()) + "  " + msg
+        val now = System.currentTimeMillis()
         handler.post {
             logs.addFirst(line)
             while (logs.size > 60) logs.removeLast()
             onChange?.invoke()
+            // 웹페이지의 '태블릿 기록'에서 볼 수 있게 서버에도 남긴다.
+            root?.child("logs")?.push()?.setValue(mapOf("time" to now, "msg" to msg))
         }
     }
 
@@ -152,7 +160,7 @@ object Relay {
         val db = FirebaseDatabase.getInstance(app)
         val r = db.reference.child("kakao")
         root = r
-        setStatus("연결됨 ✅")
+        setStatus("연결됨 ✅ (앱 ${BuildConfig.VERSION_NAME})")
 
         // 연결이 끊겼다 다시 붙을 때마다 온라인 표시와 '끊기면 오프라인' 예약을 다시 건다.
         val device = r.child("device")
@@ -177,6 +185,10 @@ object Relay {
         })
         handler.removeCallbacks(heartbeat)
         handler.postDelayed(heartbeat, 60_000)
+
+        // 3일 지난 기록은 지운다.
+        r.child("logs").orderByChild("time").endAt((System.currentTimeMillis() - 3 * 86_400_000L).toDouble())
+            .get().addOnSuccessListener { old -> old.children.forEach { it.ref.removeValue() } }
 
         // 앱이 새로 켜지면 답장 연결이 모두 사라지므로, 지금 답장할 수 있는 방만 표시를 남긴다.
         r.child("rooms").get().addOnSuccessListener { snap ->

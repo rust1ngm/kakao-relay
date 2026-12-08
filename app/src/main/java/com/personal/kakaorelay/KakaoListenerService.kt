@@ -39,6 +39,7 @@ class KakaoListenerService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName != KAKAO) return
+        Relay.lastKakaoAt = System.currentTimeMillis()
         try {
             handle(sbn, relay = true)
         } catch (e: Exception) {
@@ -71,7 +72,10 @@ class KakaoListenerService : NotificationListenerService() {
 
     private fun handle(sbn: StatusBarNotification, relay: Boolean) {
         val n = sbn.notification
-        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) {
+            if (relay) Relay.log("카톡 알림: 묶음 요약 알림이라 건너뜀")
+            return
+        }
         val extras = n.extras
         val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)
 
@@ -79,7 +83,11 @@ class KakaoListenerService : NotificationListenerService() {
         val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim()
         val convTitle = style?.conversationTitle?.toString()?.trim()
         val isGroup = style?.isGroupConversation == true || !subText.isNullOrEmpty()
-        val roomName = listOf(convTitle, subText, title).firstOrNull { !it.isNullOrEmpty() } ?: return
+        val roomName = listOf(convTitle, subText, title).firstOrNull { !it.isNullOrEmpty() }
+        if (roomName == null) {
+            if (relay) Relay.log("카톡 알림: 방 이름이 없어 건너뜀 (채널 ${n.channelId})")
+            return
+        }
         val key = Relay.roomKey(roomName)
 
         val action = n.actions?.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true }
@@ -90,17 +98,21 @@ class KakaoListenerService : NotificationListenerService() {
         var newest = last
         val messages = style?.messages.orEmpty()
         val userKey = style?.user?.key
+        var relayed = 0
+        var old = 0
+        var mine = 0
         if (messages.isNotEmpty()) {
             for (m in messages) {
                 val t = m.timestamp
-                if (t <= last) continue
+                if (t <= last) { old++; continue }
                 if (t > newest) newest = t
-                val person = m.person ?: continue // 내가 보낸 메시지
-                if (userKey != null && person.key == userKey) continue
+                val person = m.person
+                if (person == null || (userKey != null && person.key == userKey)) { mine++; continue } // 내가 보낸 메시지
                 val text = m.text?.toString()?.takeIf { it.isNotBlank() }
                     ?: if (m.dataMimeType?.startsWith("image/") == true) "(사진)" else "(내용 없음)"
                 val sender = person.name?.toString() ?: title ?: roomName
                 if (relay) Relay.incoming(key, roomName, sender, text, t, action != null, isGroup)
+                relayed++
             }
         } else {
             val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
@@ -108,7 +120,17 @@ class KakaoListenerService : NotificationListenerService() {
             if (text != null && t > last) {
                 newest = t
                 if (relay) Relay.incoming(key, roomName, title ?: roomName, text, t, action != null, isGroup)
+                relayed++
+            } else {
+                old++
             }
+        }
+        if (relay) {
+            Relay.log(
+                "카톡 알림 [$roomName] 전달 ${relayed}개, 이미 보낸 것 ${old}개, 내 메시지 ${mine}개" +
+                    (if (messages.isEmpty()) ", 기본 형식" else "") +
+                    (if (action == null) ", 답장 기능 없음" else "")
+            )
         }
         if (newest > last) setLastTime(key, newest)
         if (newlyReplyable) Relay.setCanReply(key, roomName, true)
