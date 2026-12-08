@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>카톡 중계</title>
+<style>
+  :root { --bg:#f4f5f7; --panel:#fff; --line:#e3e5e8; --text:#1d1f23; --muted:#6b7078; --me:#fee500; --them:#fff; --chat:#b2c7da; --accent:#3a3d42; --bad:#c62828; --good:#2e7d32; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; font-family:-apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; color:var(--text); background:var(--bg); }
+  button { font:inherit; cursor:pointer; border:1px solid var(--line); background:var(--panel); border-radius:8px; padding:8px 12px; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button:disabled { opacity:.45; cursor:default; }
+  input, textarea { font:inherit; border:1px solid var(--line); border-radius:8px; padding:10px; width:100%; }
+  .hidden { display:none !important; }
+
+  #login { max-width:360px; margin:12vh auto; background:var(--panel); padding:24px; border-radius:14px; border:1px solid var(--line); display:grid; gap:12px; }
+  #login h1 { margin:0 0 4px; font-size:22px; }
+  #loginError { color:var(--bad); font-size:14px; min-height:1em; }
+
+  #app { display:grid; grid-template-rows:auto 1fr; height:100%; }
+  header { display:flex; align-items:center; gap:10px; padding:10px 14px; background:var(--panel); border-bottom:1px solid var(--line); }
+  header .title { font-weight:700; margin-right:auto; }
+  .dot { width:10px; height:10px; border-radius:50%; background:#aaa; display:inline-block; }
+  .dot.on { background:var(--good); } .dot.off { background:var(--bad); }
+  #deviceText { font-size:13px; color:var(--muted); }
+
+  main { display:grid; grid-template-columns:320px 1fr; min-height:0; }
+  #rooms { overflow:auto; background:var(--panel); border-right:1px solid var(--line); }
+  .room { display:grid; grid-template-columns:1fr auto; gap:2px 8px; padding:12px 14px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .room:hover, .room.active { background:#eef0f3; }
+  .room .name { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .room .time { font-size:12px; color:var(--muted); }
+  .room .last { font-size:13px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .badge { background:#e53935; color:#fff; border-radius:10px; font-size:12px; padding:1px 7px; justify-self:end; }
+  .empty { padding:24px; color:var(--muted); text-align:center; line-height:1.6; }
+
+  #chat { display:grid; grid-template-rows:auto 1fr auto; min-height:0; background:var(--chat); }
+  #chatHead { display:flex; align-items:center; gap:10px; padding:10px 14px; background:var(--panel); border-bottom:1px solid var(--line); }
+  #chatName { font-weight:700; margin-right:auto; }
+  #back { display:none; }
+  .tag { font-size:12px; padding:2px 8px; border-radius:10px; background:#e8f5e9; color:var(--good); }
+  .tag.no { background:#ffebee; color:var(--bad); }
+  #messages { overflow:auto; padding:14px; display:flex; flex-direction:column; gap:6px; }
+  .day { align-self:center; font-size:12px; color:#fff; background:rgba(0,0,0,.18); padding:3px 10px; border-radius:10px; margin:8px 0; }
+  .msg { max-width:72%; display:flex; flex-direction:column; }
+  .msg .who { font-size:12px; color:#33404d; margin:0 0 3px 4px; }
+  .msg .row { display:flex; align-items:flex-end; gap:6px; }
+  .msg .bubble { background:var(--them); padding:8px 11px; border-radius:12px; white-space:pre-wrap; word-break:break-word; line-height:1.45; }
+  .msg .meta { font-size:11px; color:#4a5866; white-space:nowrap; }
+  .msg.out { align-self:flex-end; align-items:flex-end; }
+  .msg.out .row { flex-direction:row-reverse; }
+  .msg.out .bubble { background:var(--me); }
+  .msg.pending .bubble { opacity:.6; }
+  .msg.failed .bubble { outline:2px solid var(--bad); }
+  .msg .err { font-size:12px; color:var(--bad); margin-top:3px; }
+
+  #composer { background:var(--panel); border-top:1px solid var(--line); padding:10px; display:grid; gap:6px; }
+  #composer .line { display:grid; grid-template-columns:1fr auto; gap:8px; }
+  #composer textarea { resize:none; height:64px; }
+  #hint { font-size:12px; color:var(--bad); }
+  #noRoom { display:grid; place-items:center; color:#33404d; background:var(--chat); }
+
+  @media (max-width: 760px) {
+    main { grid-template-columns:1fr; }
+    main.show-chat #rooms { display:none; }
+    main:not(.show-chat) #chat, main:not(.show-chat) #noRoom { display:none; }
+    #noRoom { display:none !important; }
+    #back { display:inline-block; }
+    .msg { max-width:86%; }
+  }
+</style>
+</head>
+<body>
+
+<form id="login" class="hidden">
+  <h1>카톡 중계</h1>
+  <input id="email" type="email" placeholder="이메일" autocomplete="username" required>
+  <input id="password" type="password" placeholder="비밀번호" autocomplete="current-password" required>
+  <button class="primary" type="submit">로그인</button>
+  <div id="loginError"></div>
+</form>
+
+<div id="app" class="hidden">
+  <header>
+    <span class="title">카톡 중계</span>
+    <span class="dot" id="deviceDot"></span><span id="deviceText">태블릿 확인 중…</span>
+    <button id="notifyBtn" type="button">알림 켜기</button>
+    <button id="logout" type="button">로그아웃</button>
+  </header>
+  <main id="main">
+    <div id="rooms"></div>
+    <section id="chat" class="hidden">
+      <div id="chatHead">
+        <button id="back" type="button">←</button>
+        <span id="chatName"></span>
+        <span id="replyTag" class="tag"></span>
+      </div>
+      <div id="messages"></div>
+      <form id="composer">
+        <div id="hint"></div>
+        <div class="line">
+          <textarea id="text" placeholder="메시지 입력 (Enter 전송, Shift+Enter 줄바꿈)"></textarea>
+          <button class="primary" id="send" type="submit">보내기</button>
+        </div>
+      </form>
+    </section>
+    <section id="noRoom">왼쪽에서 채팅방을 고르세요</section>
+  </main>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+import { getDatabase, ref, onValue, query, orderByChild, limitToLast, push, update, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-database.js";
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+const config = await (await fetch("firebase-config.json", { cache: "no-store" })).json();
+const app = initializeApp(config);
+const auth = getAuth(app);
+const db = getDatabase(app);
+
+let rooms = {};            // key -> room
+let lastSeenTimes = {};    // 알림용: key -> 마지막으로 본 lastTime
+let roomsLoaded = false;
+let current = null;        // 열린 방 key
+let messages = [];
+let outbox = {};
+let device = null;
+let unsubs = [];
+let unsubMessages = null;
+
+const fmtTime = (t) => new Date(t).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" });
+const fmtDay = (t) => new Date(t).toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric", weekday: "short" });
+function fmtShort(t) {
+  if (!t) return "";
+  const d = new Date(t), now = new Date();
+  return d.toDateString() === now.toDateString() ? fmtTime(t) : d.toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" });
+}
+function ago(t) {
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (s < 60) return "방금";
+  if (s < 3600) return `${Math.floor(s / 60)}분 전`;
+  if (s < 86400) return `${Math.floor(s / 3600)}시간 전`;
+  return `${Math.floor(s / 86400)}일 전`;
+}
+
+// ---------- 로그인 ----------
+$("login").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("loginError").textContent = "";
+  try {
+    await signInWithEmailAndPassword(auth, $("email").value.trim(), $("password").value);
+  } catch (err) {
+    $("loginError").textContent = "로그인 실패: " + (err.code || err.message);
+  }
+});
+$("logout").addEventListener("click", () => signOut(auth));
+
+onAuthStateChanged(auth, (user) => {
+  unsubs.forEach((u) => u()); unsubs = [];
+  if (unsubMessages) { unsubMessages(); unsubMessages = null; }
+  $("login").classList.toggle("hidden", !!user);
+  $("app").classList.toggle("hidden", !user);
+  if (user) start();
+});
+
+function start() {
+  roomsLoaded = false;
+  unsubs.push(onValue(ref(db, "kakao/rooms"), (snap) => {
+    rooms = snap.val() || {};
+    notifyNew();
+    renderRooms();
+    if (current) renderChatHead();
+  }, showDbError));
+  unsubs.push(onValue(ref(db, "kakao/device"), (snap) => { device = snap.val(); renderDevice(); }, showDbError));
+  unsubs.push(onValue(ref(db, "kakao/outbox"), (snap) => { outbox = snap.val() || {}; renderMessages(); }, showDbError));
+}
+function showDbError(err) {
+  $("rooms").replaceChildren(el("div", "empty", "데이터를 읽을 수 없습니다: " + err.message + "\n데이터베이스 규칙의 UID를 확인하세요."));
+}
+
+// ---------- 태블릿 상태 ----------
+function renderDevice() {
+  const dot = $("deviceDot"), txt = $("deviceText");
+  if (!device) { dot.className = "dot off"; txt.textContent = "태블릿 연결 기록 없음"; return; }
+  const fresh = device.lastSeen && Date.now() - device.lastSeen < 3 * 60 * 1000;
+  const ok = device.online && fresh && device.listener !== false;
+  dot.className = "dot " + (ok ? "on" : "off");
+  if (!device.online || !fresh) txt.textContent = `태블릿 꺼짐 · ${device.lastSeen ? ago(device.lastSeen) : "-"} 확인`;
+  else if (device.listener === false) txt.textContent = "태블릿 알림 접근 꺼짐";
+  else txt.textContent = "태블릿 연결됨";
+}
+setInterval(renderDevice, 30000);
+
+// ---------- 방 목록 ----------
+function renderRooms() {
+  const list = Object.entries(rooms).sort((a, b) => (b[1].lastTime || 0) - (a[1].lastTime || 0));
+  const box = $("rooms");
+  if (!list.length) {
+    box.replaceChildren(el("div", "empty", "아직 받은 메시지가 없습니다.\n태블릿으로 카톡이 오면 여기에 나타납니다."));
+    return;
+  }
+  box.replaceChildren(...list.map(([key, r]) => {
+    const row = el("div", "room" + (key === current ? " active" : ""));
+    row.append(el("div", "name", r.name || "(이름 없음)"), el("div", "time", fmtShort(r.lastTime)));
+    const last = (r.group && r.lastDir === "in" && r.lastSender ? r.lastSender + ": " : "") + (r.lastText || "");
+    row.append(el("div", "last", last));
+    if (r.unread > 0 && key !== current) row.append(el("span", "badge", String(r.unread))); else row.append(el("span"));
+    row.addEventListener("click", () => openRoom(key));
+    return row;
+  }));
+  const total = list.reduce((n, [, r]) => n + (r.unread || 0), 0);
+  document.title = total ? `(${total}) 카톡 중계` : "카톡 중계";
+}
+
+// ---------- 브라우저 알림 ----------
+function updateNotifyBtn() {
+  const btn = $("notifyBtn");
+  if (!("Notification" in window)) { btn.classList.add("hidden"); return; }
+  btn.textContent = Notification.permission === "granted" ? "알림 켜짐" : "알림 켜기";
+  btn.disabled = Notification.permission === "granted";
+}
+$("notifyBtn").addEventListener("click", async () => { await Notification.requestPermission(); updateNotifyBtn(); });
+updateNotifyBtn();
+
+function notifyNew() {
+  for (const [key, r] of Object.entries(rooms)) {
+    const prev = lastSeenTimes[key];
+    lastSeenTimes[key] = r.lastTime || 0;
+    if (!roomsLoaded || r.lastDir !== "in" || !(r.lastTime > (prev || 0))) continue;
+    const viewing = key === current && !document.hidden;
+    if (viewing) { markRead(key); continue; }
+    if ("Notification" in window && Notification.permission === "granted") {
+      const n = new Notification(r.name || "카톡", { body: (r.group ? r.lastSender + ": " : "") + (r.lastText || ""), tag: key });
+      n.onclick = () => { window.focus(); openRoom(key); n.close(); };
+    }
+  }
+  roomsLoaded = true;
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && current) markRead(current); });
+
+function markRead(key) {
+  if (rooms[key] && rooms[key].unread) update(ref(db, `kakao/rooms/${key}`), { unread: 0 });
+}
+
+// ---------- 채팅 ----------
+function openRoom(key) {
+  current = key;
+  $("chat").classList.remove("hidden");
+  $("noRoom").classList.add("hidden");
+  $("main").classList.add("show-chat");
+  if (unsubMessages) unsubMessages();
+  messages = [];
+  renderChatHead();
+  renderMessages();
+  unsubMessages = onValue(query(ref(db, `kakao/messages/${key}`), orderByChild("time"), limitToLast(300)), (snap) => {
+    const list = [];
+    snap.forEach((c) => { list.push(c.val()); });
+    messages = list;
+    renderMessages(true);
+  });
+  markRead(key);
+  renderRooms();
+  $("text").focus();
+}
+$("back").addEventListener("click", () => {
+  current = null;
+  if (unsubMessages) { unsubMessages(); unsubMessages = null; }
+  $("main").classList.remove("show-chat");
+  $("chat").classList.add("hidden");
+  $("noRoom").classList.remove("hidden");
+  renderRooms();
+});
+
+function renderChatHead() {
+  const r = rooms[current] || {};
+  $("chatName").textContent = r.name || "";
+  const can = !!r.canReply;
+  $("replyTag").textContent = can ? "답장 가능" : "답장 불가";
+  $("replyTag").className = "tag" + (can ? "" : " no");
+  $("hint").textContent = can ? "" : "이 방은 태블릿에 새 메시지 알림이 한 번 와야 답장할 수 있습니다.";
+  $("send").disabled = !can;
+}
+
+function renderMessages(scroll) {
+  if (!current) return;
+  const box = $("messages");
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  const pending = Object.values(outbox).filter((o) => o.roomKey === current)
+    .map((o) => ({ dir: "out", text: o.text, time: o.time || Date.now(), status: "pending" }));
+  const all = messages.concat(pending);
+  const group = !!(rooms[current] || {}).group;
+  const nodes = [];
+  let lastDay = "";
+  for (const m of all) {
+    const day = fmtDay(m.time);
+    if (day !== lastDay) { nodes.push(el("div", "day", day)); lastDay = day; }
+    const wrap = el("div", "msg " + (m.dir === "out" ? "out" : "in") + (m.status ? " " + m.status : ""));
+    if (m.dir !== "out" && group) wrap.append(el("div", "who", m.sender || ""));
+    const row = el("div", "row");
+    row.append(el("div", "bubble", m.text || ""));
+    row.append(el("div", "meta", m.status === "pending" ? "전송 중" : fmtTime(m.time)));
+    wrap.append(row);
+    if (m.status === "failed") wrap.append(el("div", "err", "보내지 못함: " + (m.error || "")));
+    nodes.push(wrap);
+  }
+  if (!nodes.length) nodes.push(el("div", "empty", "메시지가 없습니다"));
+  box.replaceChildren(...nodes);
+  if (scroll || nearBottom) box.scrollTop = box.scrollHeight;
+}
+
+$("composer").addEventListener("submit", (e) => { e.preventDefault(); sendMessage(); });
+$("text").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); }
+});
+async function sendMessage() {
+  const text = $("text").value.trim();
+  if (!text || !current || $("send").disabled) return;
+  $("text").value = "";
+  await push(ref(db, "kakao/outbox"), { roomKey: current, text, time: serverTimestamp() });
+}
+</script>
+</body>
+</html>

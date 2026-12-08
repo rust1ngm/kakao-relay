@@ -1,0 +1,44 @@
+name: 웹페이지 배포
+
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', 'config/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Firebase 설정 확인
+        id: cfg
+        run: |
+          if [ -f config/firebase-config.json ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "config/firebase-config.json 이 아직 없어 배포를 건너뜁니다"; fi
+      - name: 사이트 파일 모으기
+        if: steps.cfg.outputs.ok == 'true'
+        run: |
+          mkdir _site
+          cp -r web/* _site/
+          cp config/firebase-config.json _site/
+      - if: steps.cfg.outputs.ok == 'true'
+        uses: actions/configure-pages@v5
+      - if: steps.cfg.outputs.ok == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        if: steps.cfg.outputs.ok == 'true'
+        uses: actions/deploy-pages@v4
