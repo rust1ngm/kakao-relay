@@ -1,8 +1,8 @@
 {
   "rules": {
     "kakao": {
-      ".read": "auth != null && auth.uid === 'YOUR_UID'",
-      ".write": "auth != null && auth.uid === 'YOUR_UID'",
+      ".read": "auth != null && auth.uid === 'UoboEFSkWyQmp54AJsWMDBb8oFj2'",
+      ".write": "auth != null && auth.uid === 'UoboEFSkWyQmp54AJsWMDBb8oFj2'",
       "messages": {
         "$room": { ".indexOn": ["time"] }
       }
