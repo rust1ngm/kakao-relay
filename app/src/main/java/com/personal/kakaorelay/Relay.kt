@@ -221,35 +221,41 @@ object Relay {
         }
     }
 
+    /**
+     * roomName 이 null 이면 방 이름을 모르는 것(단톡방인데 이름을 못 찾음)이라 기존 이름을 덮어쓰지 않는다.
+     * 웹은 name 이 없을 때 fallbackName 을 보여 준다.
+     */
     fun incoming(
-        roomKey: String, roomName: String, sender: String, text: String,
+        roomKey: String, roomName: String?, fallbackName: String, sender: String, text: String,
         time: Long, canReply: Boolean, isGroup: Boolean,
     ) = withDb { r ->
         r.child("messages").child(roomKey).push().setValue(
             mapOf("dir" to "in", "sender" to sender, "text" to text, "time" to time)
         )
-        r.child("rooms").child(roomKey).updateChildren(
-            mapOf(
-                "name" to roomName,
-                "group" to isGroup,
-                "lastText" to text,
-                "lastSender" to sender,
-                "lastTime" to time,
-                "lastDir" to "in",
-                "canReply" to canReply,
-                "unread" to ServerValue.increment(1),
-            )
+        val update = hashMapOf<String, Any>(
+            "fallbackName" to fallbackName,
+            "lastText" to text,
+            "lastSender" to sender,
+            "lastTime" to time,
+            "lastDir" to "in",
+            "canReply" to canReply,
+            "unread" to ServerValue.increment(1),
         )
-        log("받음 [$roomName] $sender: ${text.take(30)}")
+        if (roomName != null) update["name"] = roomName
+        if (isGroup) update["group"] = true
+        r.child("rooms").child(roomKey).updateChildren(update)
+        log("받음 [${roomName ?: fallbackName}] $sender: ${text.take(30)}")
     }
 
-    fun setCanReply(roomKey: String, roomName: String, canReply: Boolean) = withDb { r ->
-        r.child("rooms").child(roomKey).updateChildren(mapOf("name" to roomName, "canReply" to canReply))
+    fun setCanReply(roomKey: String, roomName: String?, fallbackName: String, canReply: Boolean) = withDb { r ->
+        val update = hashMapOf<String, Any>("fallbackName" to fallbackName, "canReply" to canReply)
+        if (roomName != null) update["name"] = roomName
+        r.child("rooms").child(roomKey).updateChildren(update)
     }
 
     fun sendTest() {
         val name = "중계 테스트"
-        incoming(roomKey(name), name, "태블릿", "테스트 메시지입니다", System.currentTimeMillis(), false, false)
+        incoming(roomKey(name), name, name, "태블릿", "테스트 메시지입니다", System.currentTimeMillis(), false, false)
     }
 
     private fun handleOutbox(snapshot: DataSnapshot) {

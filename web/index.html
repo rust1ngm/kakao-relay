@@ -106,6 +106,7 @@
         <button id="back" type="button">←</button>
         <span id="chatName"></span>
         <span id="replyTag" class="tag"></span>
+        <button id="deleteRoom" type="button" title="웹에서만 지웁니다. 카카오톡 대화는 그대로입니다.">방 지우기</button>
       </div>
       <div id="messages"></div>
       <form id="composer">
@@ -123,7 +124,7 @@
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
-import { getDatabase, ref, onValue, query, orderByChild, limitToLast, push, update, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-database.js";
+import { getDatabase, ref, onValue, query, orderByChild, limitToLast, push, update, remove, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-database.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -144,6 +145,7 @@ let unsubs = [];
 let unsubMessages = null;
 let logs = [];
 
+const roomName = (r) => (r && (r.name || r.fallbackName)) || "(이름 없음)";
 const fmtTime = (t) => new Date(t).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" });
 const fmtDay = (t) => new Date(t).toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric", weekday: "short" });
 function fmtShort(t) {
@@ -236,7 +238,7 @@ function renderRooms() {
   }
   box.replaceChildren(...list.map(([key, r]) => {
     const row = el("div", "room" + (key === current ? " active" : ""));
-    row.append(el("div", "name", r.name || "(이름 없음)"), el("div", "time", fmtShort(r.lastTime)));
+    row.append(el("div", "name", roomName(r)), el("div", "time", fmtShort(r.lastTime)));
     const last = (r.group && r.lastDir === "in" && r.lastSender ? r.lastSender + ": " : "") + (r.lastText || "");
     row.append(el("div", "last", last));
     if (r.unread > 0 && key !== current) row.append(el("span", "badge", String(r.unread))); else row.append(el("span"));
@@ -265,7 +267,7 @@ function notifyNew() {
     const viewing = key === current && !document.hidden;
     if (viewing) { markRead(key); continue; }
     if ("Notification" in window && Notification.permission === "granted") {
-      const n = new Notification(r.name || "카톡", { body: (r.group ? r.lastSender + ": " : "") + (r.lastText || ""), tag: key });
+      const n = new Notification(roomName(r), { body: (r.group ? r.lastSender + ": " : "") + (r.lastText || ""), tag: key });
       n.onclick = () => { window.focus(); openRoom(key); n.close(); };
     }
   }
@@ -297,18 +299,27 @@ function openRoom(key) {
   renderRooms();
   $("text").focus();
 }
-$("back").addEventListener("click", () => {
+$("deleteRoom").addEventListener("click", async () => {
+  if (!current) return;
+  const key = current;
+  if (!confirm(`'${roomName(rooms[key])}' 방을 웹에서 지울까요?\n카카오톡의 실제 대화는 지워지지 않습니다.`)) return;
+  closeRoom();
+  await remove(ref(db, `kakao/messages/${key}`));
+  await remove(ref(db, `kakao/rooms/${key}`));
+});
+$("back").addEventListener("click", () => closeRoom());
+function closeRoom() {
   current = null;
   if (unsubMessages) { unsubMessages(); unsubMessages = null; }
   $("main").classList.remove("show-chat");
   $("chat").classList.add("hidden");
   $("noRoom").classList.remove("hidden");
   renderRooms();
-});
+}
 
 function renderChatHead() {
   const r = rooms[current] || {};
-  $("chatName").textContent = r.name || "";
+  $("chatName").textContent = roomName(r);
   const can = !!r.canReply;
   $("replyTag").textContent = can ? "답장 가능" : "답장 불가";
   $("replyTag").className = "tag" + (can ? "" : " no");
