@@ -1,0 +1,9 @@
+{
+  "apiKey": "AIzaSyDANrD6fvDcP80oQSlaY5t1Nha4TsNNsxI",
+  "authDomain": "kakao-relay.firebaseapp.com",
+  "databaseURL": "https://kakao-relay-default-rtdb.asia-southeast1.firebasedatabase.app",
+  "projectId": "kakao-relay",
+  "storageBucket": "kakao-relay.firebasestorage.app",
+  "messagingSenderId": "1018685190684",
+  "appId": "1:1018685190684:web:e70c84ac2fdfca6e19a5d9"
+}
