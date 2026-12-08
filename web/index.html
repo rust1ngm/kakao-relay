@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>카톡 중계</title>
+<title>카카오톡─웹</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
 <style>
   :root { --bg:#f4f5f7; --panel:#fff; --line:#e3e5e8; --text:#1d1f23; --muted:#6b7078; --me:#fee500; --them:#fff; --chat:#b2c7da; --accent:#3a3d42; --bad:#c62828; --good:#2e7d32; }
   * { box-sizing:border-box; }
@@ -78,7 +79,7 @@
 <body>
 
 <form id="login" class="hidden">
-  <h1>카톡 중계</h1>
+  <h1>카카오톡─웹</h1>
   <input id="email" type="email" placeholder="이메일" autocomplete="username" required>
   <input id="password" type="password" placeholder="비밀번호" autocomplete="current-password" required>
   <button class="primary" type="submit">로그인</button>
@@ -87,7 +88,7 @@
 
 <div id="app" class="hidden">
   <header>
-    <span class="title">카톡 중계</span>
+    <span class="title">카카오톡─웹</span>
     <span class="dot" id="deviceDot"></span><span id="deviceText">태블릿 확인 중…</span>
     <button id="logBtn" type="button">태블릿 기록</button>
     <button id="notifyBtn" type="button">알림 켜기</button>
@@ -243,7 +244,7 @@ function renderRooms() {
     return row;
   }));
   const total = list.reduce((n, [, r]) => n + (r.unread || 0), 0);
-  document.title = total ? `(${total}) 카톡 중계` : "카톡 중계";
+  document.title = total ? `(${total}) 카카오톡─웹` : "카카오톡─웹";
 }
 
 // ---------- 브라우저 알림 ----------
