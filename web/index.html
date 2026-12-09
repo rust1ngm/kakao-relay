@@ -106,6 +106,7 @@
         <button id="back" type="button">←</button>
         <span id="chatName"></span>
         <span id="replyTag" class="tag"></span>
+        <button id="renameRoom" type="button">이름 정하기</button>
         <button id="deleteRoom" type="button" title="웹에서만 지웁니다. 카카오톡 대화는 그대로입니다.">방 지우기</button>
       </div>
       <div id="messages"></div>
@@ -145,7 +146,14 @@ let unsubs = [];
 let unsubMessages = null;
 let logs = [];
 
-const roomName = (r) => (r && (r.name || r.fallbackName)) || "(이름 없음)";
+// 직접 정한 이름 > 카톡이 알려 준 이름 > 임시 이름(단톡방은 이름을 못 받으면 "이름 없는 단톡방")
+const roomName = (r) => {
+  if (!r) return "(이름 없음)";
+  if (r.customName) return r.customName;
+  if (r.name) return r.name;
+  if (r.group) return "이름 없는 단톡방";
+  return r.fallbackName || "(이름 없음)";
+};
 const fmtTime = (t) => new Date(t).toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" });
 const fmtDay = (t) => new Date(t).toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric", weekday: "short" });
 function fmtShort(t) {
@@ -299,6 +307,14 @@ function openRoom(key) {
   renderRooms();
   $("text").focus();
 }
+$("renameRoom").addEventListener("click", async () => {
+  if (!current) return;
+  const key = current;
+  const r = rooms[key] || {};
+  const name = prompt("이 방의 이름을 입력하세요 (웹에서만 쓰는 이름입니다).\n비워 두면 원래대로 돌아갑니다.", r.customName || "");
+  if (name === null) return;
+  await update(ref(db, `kakao/rooms/${key}`), { customName: name.trim() || null });
+});
 $("deleteRoom").addEventListener("click", async () => {
   if (!current) return;
   const key = current;
@@ -320,6 +336,7 @@ function closeRoom() {
 function renderChatHead() {
   const r = rooms[current] || {};
   $("chatName").textContent = roomName(r);
+  $("renameRoom").textContent = r.customName ? "이름 바꾸기" : (r.group && !r.name ? "이름 정하기 ✏️" : "이름 바꾸기");
   const can = !!r.canReply;
   $("replyTag").textContent = can ? "답장 가능" : "답장 불가";
   $("replyTag").className = "tag" + (can ? "" : " no");

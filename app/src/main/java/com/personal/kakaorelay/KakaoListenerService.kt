@@ -112,7 +112,8 @@ class KakaoListenerService : NotificationListenerService() {
         // 방 구분: 카톡이 방마다 붙이는 고유 번호(바로가기 ID, 알림 태그)를 쓴다. 보낸 사람 이름으로 방이 갈라지지 않게.
         val stableId = n.shortcutId?.takeIf { it.isNotEmpty() } ?: sbn.tag?.takeIf { it.isNotEmpty() }
         val explicitName = listOf(shortcutLabel, convTitle, subText, hiddenTitle).firstOrNull { !it.isNullOrEmpty() }
-        val fallbackName = explicitName ?: title
+        // 단톡방인데 카톡이 방 이름을 안 알려 주면, 보낸 사람 이름 대신 "이름 없는 단톡방"으로 둔다 (웹에서 이름을 정할 수 있음).
+        val fallbackName = explicitName ?: if (isGroup && stableId != null) "이름 없는 단톡방" else title
         if (fallbackName == null) {
             if (relay) Relay.log("카톡 알림: 방 이름이 없어 건너뜀 (채널 ${n.channelId})")
             return
