@@ -210,6 +210,12 @@ object Relay {
             }
         })
 
+        // 지난번에 앱이 꺼졌다면 그 오류를 기록으로 올린다.
+        prefs().getString("lastCrash", null)?.let { crash ->
+            r.child("logs").push().setValue(mapOf("time" to System.currentTimeMillis(), "msg" to "지난번 앱 꺼짐 오류:\n$crash"))
+            prefs().edit().remove("lastCrash").apply()
+        }
+
         val queued = synchronized(pending) { pending.toList().also { pending.clear() } }
         queued.forEach { it(r) }
     }

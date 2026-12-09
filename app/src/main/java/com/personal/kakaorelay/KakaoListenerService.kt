@@ -19,6 +19,7 @@ class KakaoListenerService : NotificationListenerService() {
 
     private val replyActions = HashMap<String, Notification.Action>()
     private val describedRooms = HashSet<String>()
+    private var labelErrorLogged = false
 
     override fun onListenerConnected() {
         Relay.service = this
@@ -26,7 +27,7 @@ class KakaoListenerService : NotificationListenerService() {
         // 이미 떠 있는 카톡 알림에서 답장 기능만 챙긴다 (이미 받은 메시지는 다시 보내지 않음).
         try {
             activeNotifications?.filter { it.packageName == KAKAO }?.forEach { handle(it, relay = false) }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Relay.log("기존 알림 읽기 오류: ${e.message}")
         }
         Relay.start()
@@ -43,7 +44,7 @@ class KakaoListenerService : NotificationListenerService() {
         Relay.lastKakaoAt = System.currentTimeMillis()
         try {
             handle(sbn, relay = true)
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Relay.log("알림 처리 오류: ${e.message}")
         }
     }
@@ -75,7 +76,11 @@ class KakaoListenerService : NotificationListenerService() {
             if (!currentRanking.getRanking(sbn.key, ranking)) return null
             val info = ranking.conversationShortcutInfo ?: return null
             (info.longLabel ?: info.shortLabel)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            if (!labelErrorLogged) {
+                labelErrorLogged = true
+                Relay.log("바로가기 이름 읽기 실패: ${e.javaClass.simpleName} ${e.message}")
+            }
             null
         }
     }

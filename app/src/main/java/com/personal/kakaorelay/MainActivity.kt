@@ -34,6 +34,12 @@ class MainActivity : Activity() {
 
         column.addView(text(22f).apply { text = "카톡 중계 ${BuildConfig.VERSION_NAME}" })
         status = text(16f).also { column.addView(it) }
+        Relay.prefs().getString("lastCrash", null)?.let { crash ->
+            column.addView(text(12f).apply {
+                setTextColor(0xFFC62828.toInt())
+                text = "지난번 앱 꺼짐 오류 (서버에 연결되면 웹 기록으로 올라갑니다)\n$crash"
+            })
+        }
 
         val email = EditText(this).apply {
             hint = "Firebase 로그인 이메일"
