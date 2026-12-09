@@ -68,6 +68,18 @@ class KakaoListenerService : NotificationListenerService() {
         }
     }
 
+    private fun shortcutLabel(sbn: StatusBarNotification): String? {
+        if (android.os.Build.VERSION.SDK_INT < 30) return null
+        return try {
+            val ranking = NotificationListenerService.Ranking()
+            if (!currentRanking.getRanking(sbn.key, ranking)) return null
+            val info = ranking.conversationShortcutInfo ?: return null
+            (info.longLabel ?: info.shortLabel)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun lastTime(key: String) = Relay.prefs().getLong("last_$key", 0L)
     private fun setLastTime(key: String, t: Long) = Relay.prefs().edit().putLong("last_$key", t).apply()
 
@@ -86,12 +98,15 @@ class KakaoListenerService : NotificationListenerService() {
         val convTitle = style?.conversationTitle?.toString()?.trim()
         // 1:1로 표시되는 대화는 안드로이드가 방 이름을 이 숨은 칸에 넣는다.
         val hiddenTitle = extras.getCharSequence("android.hiddenConversationTitle")?.toString()?.trim()
+        val infoText = extras.getCharSequence(Notification.EXTRA_INFO_TEXT)?.toString()?.trim()
+        // Android 11+: 알림에 연결된 대화 바로가기의 이름 = 카톡 채팅방 이름
+        val shortcutLabel = shortcutLabel(sbn)
         val senders = messages.mapNotNull { it.person?.name?.toString() }.toSet()
         val isGroup = style?.isGroupConversation == true || !subText.isNullOrEmpty() || senders.size > 1
 
         // 방 구분: 카톡이 방마다 붙이는 고유 번호(바로가기 ID, 알림 태그)를 쓴다. 보낸 사람 이름으로 방이 갈라지지 않게.
         val stableId = n.shortcutId?.takeIf { it.isNotEmpty() } ?: sbn.tag?.takeIf { it.isNotEmpty() }
-        val explicitName = listOf(convTitle, subText, hiddenTitle).firstOrNull { !it.isNullOrEmpty() }
+        val explicitName = listOf(shortcutLabel, convTitle, subText, hiddenTitle).firstOrNull { !it.isNullOrEmpty() }
         val fallbackName = explicitName ?: title
         if (fallbackName == null) {
             if (relay) Relay.log("카톡 알림: 방 이름이 없어 건너뜀 (채널 ${n.channelId})")
@@ -105,7 +120,7 @@ class KakaoListenerService : NotificationListenerService() {
         if (relay && describedRooms.add(key)) {
             Relay.log(
                 "알림 구조 [$shownName] id=${sbn.id} tag=${sbn.tag} shortcut=${n.shortcutId} group=${n.group} " +
-                    "channel=${n.channelId} title=$title sub=$subText conv=$convTitle hidden=$hiddenTitle " +
+                    "channel=${n.channelId} title=$title label=$shortcutLabel sub=$subText conv=$convTitle hidden=$hiddenTitle info=$infoText " +
                     "styleGroup=${style?.isGroupConversation} senders=${senders.size} extras=${extras.keySet().sorted()}"
             )
         }
