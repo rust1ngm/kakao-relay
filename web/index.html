@@ -4,15 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>카카오톡─웹</title>
-<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=2">
+<script>
+  // 저장한 테마가 없으면 기기 설정(라이트/다크)을 따른다.
+  (function () {
+    var t = localStorage.getItem("theme");
+    if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
 <style>
-  :root { --bg:#f4f5f7; --panel:#fff; --line:#e3e5e8; --text:#1d1f23; --muted:#6b7078; --me:#fee500; --them:#fff; --chat:#b2c7da; --accent:#3a3d42; --bad:#c62828; --good:#2e7d32; }
+  :root { color-scheme:light; --bg:#f4f5f7; --panel:#fff; --line:#e3e5e8; --text:#1d1f23; --muted:#6b7078; --me:#fee500; --me-text:#1d1f23; --them:#fff; --chat:#b2c7da; --chat-text:#33404d; --meta:#4a5866; --hover:#eef0f3; --accent:#3a3d42; --accent-text:#fff; --bad:#c62828; --good:#2e7d32; --good-bg:#e8f5e9; --bad-bg:#ffebee; --day-bg:rgba(0,0,0,.18); --shadow:rgba(0,0,0,.18); }
+  :root[data-theme="dark"] { color-scheme:dark; --bg:#141518; --panel:#1f2125; --line:#33363c; --text:#e6e7ea; --muted:#9aa0a8; --me:#f2d600; --me-text:#1d1f23; --them:#2d3036; --chat:#1a222c; --chat-text:#b9c3cf; --meta:#8f9aa6; --hover:#2a2d33; --accent:#e6e7ea; --accent-text:#1d1f23; --bad:#ef5350; --good:#66bb6a; --good-bg:#1e3323; --bad-bg:#3a1f22; --day-bg:rgba(255,255,255,.12); --shadow:rgba(0,0,0,.5); }
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; font-family:-apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; color:var(--text); background:var(--bg); }
-  button { font:inherit; cursor:pointer; border:1px solid var(--line); background:var(--panel); border-radius:8px; padding:8px 12px; }
-  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button { font:inherit; cursor:pointer; border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:8px; padding:8px 12px; }
+  button.primary { background:var(--accent); color:var(--accent-text); border-color:var(--accent); }
   button:disabled { opacity:.45; cursor:default; }
-  input, textarea { font:inherit; border:1px solid var(--line); border-radius:8px; padding:10px; width:100%; }
+  input, textarea { font:inherit; border:1px solid var(--line); border-radius:8px; padding:10px; width:100%; background:var(--panel); color:var(--text); }
   .hidden { display:none !important; }
 
   #login { max-width:360px; margin:12vh auto; background:var(--panel); padding:24px; border-radius:14px; border:1px solid var(--line); display:grid; gap:12px; }
@@ -29,7 +38,7 @@
   main { display:grid; grid-template-columns:320px 1fr; min-height:0; }
   #rooms { overflow:auto; background:var(--panel); border-right:1px solid var(--line); }
   .room { display:grid; grid-template-columns:1fr auto; gap:2px 8px; padding:12px 14px; border-bottom:1px solid var(--line); cursor:pointer; }
-  .room:hover, .room.active { background:#eef0f3; }
+  .room:hover, .room.active { background:var(--hover); }
   .room .name { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .room .time { font-size:12px; color:var(--muted); }
   .room .last { font-size:13px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -40,18 +49,18 @@
   #chatHead { display:flex; align-items:center; gap:10px; padding:10px 14px; background:var(--panel); border-bottom:1px solid var(--line); }
   #chatName { font-weight:700; margin-right:auto; }
   #back { display:none; }
-  .tag { font-size:12px; padding:2px 8px; border-radius:10px; background:#e8f5e9; color:var(--good); }
-  .tag.no { background:#ffebee; color:var(--bad); }
+  .tag { font-size:12px; padding:2px 8px; border-radius:10px; background:var(--good-bg); color:var(--good); }
+  .tag.no { background:var(--bad-bg); color:var(--bad); }
   #messages { overflow:auto; padding:14px; display:flex; flex-direction:column; gap:6px; }
-  .day { align-self:center; font-size:12px; color:#fff; background:rgba(0,0,0,.18); padding:3px 10px; border-radius:10px; margin:8px 0; }
+  .day { align-self:center; font-size:12px; color:#fff; background:var(--day-bg); padding:3px 10px; border-radius:10px; margin:8px 0; }
   .msg { max-width:72%; display:flex; flex-direction:column; }
-  .msg .who { font-size:12px; color:#33404d; margin:0 0 3px 4px; }
+  .msg .who { font-size:12px; color:var(--chat-text); margin:0 0 3px 4px; }
   .msg .row { display:flex; align-items:flex-end; gap:6px; }
   .msg .bubble { background:var(--them); padding:8px 11px; border-radius:12px; white-space:pre-wrap; word-break:break-word; line-height:1.45; }
-  .msg .meta { font-size:11px; color:#4a5866; white-space:nowrap; }
+  .msg .meta { font-size:11px; color:var(--meta); white-space:nowrap; }
   .msg.out { align-self:flex-end; align-items:flex-end; }
   .msg.out .row { flex-direction:row-reverse; }
-  .msg.out .bubble { background:var(--me); }
+  .msg.out .bubble { background:var(--me); color:var(--me-text); }
   .msg.pending .bubble { opacity:.6; }
   .msg.failed .bubble { outline:2px solid var(--bad); }
   .msg .err { font-size:12px; color:var(--bad); margin-top:3px; }
@@ -60,11 +69,11 @@
   #composer .line { display:grid; grid-template-columns:1fr auto; gap:8px; }
   #composer textarea { resize:none; height:64px; }
   #hint { font-size:12px; color:var(--bad); }
-  #logPanel { position:fixed; top:56px; right:12px; width:min(560px, calc(100% - 24px)); max-height:70vh; overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:12px; box-shadow:0 8px 30px rgba(0,0,0,.18); padding:12px 14px; z-index:10; }
+  #logPanel { position:fixed; top:56px; right:12px; width:min(560px, calc(100% - 24px)); max-height:70vh; overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:12px; box-shadow:0 8px 30px var(--shadow); padding:12px 14px; z-index:10; }
   #logPanel h2 { font-size:15px; margin:0 0 4px; }
   #logPanel .sub { font-size:12px; color:var(--muted); margin-bottom:8px; }
   #logList div { font-size:13px; font-family:ui-monospace, Menlo, Consolas, monospace; padding:3px 0; border-bottom:1px dashed var(--line); white-space:pre-wrap; word-break:break-all; }
-  #noRoom { display:grid; place-items:center; color:#33404d; background:var(--chat); }
+  #noRoom { display:grid; place-items:center; color:var(--chat-text); background:var(--chat); }
 
   @media (max-width: 760px) {
     main { grid-template-columns:1fr; }
@@ -80,6 +89,7 @@
 
 <form id="login" class="hidden">
   <h1>카카오톡─웹</h1>
+  <button id="loginTheme" type="button" style="justify-self:start"></button>
   <input id="email" type="email" placeholder="이메일" autocomplete="username" required>
   <input id="password" type="password" placeholder="비밀번호" autocomplete="current-password" required>
   <button class="primary" type="submit">로그인</button>
@@ -90,6 +100,7 @@
   <header>
     <span class="title">카카오톡─웹</span>
     <span class="dot" id="deviceDot"></span><span id="deviceText">태블릿 확인 중…</span>
+    <button id="themeBtn" type="button" title="라이트/다크 모드 바꾸기"></button>
     <button id="logBtn" type="button">태블릿 기록</button>
     <button id="notifyBtn" type="button">알림 켜기</button>
     <button id="logout" type="button">로그아웃</button>
@@ -168,6 +179,21 @@ function ago(t) {
   if (s < 86400) return `${Math.floor(s / 3600)}시간 전`;
   return `${Math.floor(s / 86400)}일 전`;
 }
+
+// ---------- 라이트/다크 모드 ----------
+function renderThemeBtn() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  for (const id of ["themeBtn", "loginTheme"]) $(id).textContent = dark ? "☀️ 라이트" : "🌙 다크";
+}
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem("theme", next);
+  renderThemeBtn();
+}
+$("themeBtn").addEventListener("click", toggleTheme);
+$("loginTheme").addEventListener("click", toggleTheme);
+renderThemeBtn();
 
 // ---------- 로그인 ----------
 $("login").addEventListener("submit", async (e) => {
